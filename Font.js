@@ -100,6 +100,8 @@ globalThis.Font = class Font {
         return this.#metrics().box.height;
     }
 
+    width = (text = "") => this.#metrics(text).box.width;
+    between = (text = "", index = 0) => index < 1 ? 0 : text.length <= index ? this.width(text) : .5 * (this.width(text.slice(0, index)) + this.width(text) - this.width(text.slice(index)));
     box = (text = "") => this.#metrics(text).box.copy;
     fine = (text = "", pos = new Vec2()) => this.#metrics(text).fine.copy.move(pos);
     coarse = (text = "", pos = new Vec2()) => this.fine(text, pos).ceil();
