@@ -32,7 +32,7 @@ globalThis.Controls = class Controls {
         this.time = time;
         this.definedControls = definedControls;
         this.mouseElement = mouseElement;
-        this.#mouse = new Controls.Mouse(undefined, undefined, this.#mouseActions, this.#yUp = !!yUp);
+        this.#mouse = new Controls.Mouse(this.#mouseActions, this.#yUp = !!yUp);
         this.confirmExit = confirmExit;
         // Keyboard
         this.#listeners.onKeyDown = e => {
@@ -627,7 +627,7 @@ Controls.MouseButton = class MouseButton extends Controls.Key {
 };
 
 Controls.Mouse = class Mouse {
-    #pos;
+    #pos = new Vec2();
     get pos() {
         return this.#pos.copy;
     }
@@ -642,7 +642,7 @@ Controls.Mouse = class Mouse {
         return this.#scrolled;
     }
 
-    #captured;
+    #captured = false;
     get captured() {
         return this.#captured;
     }
@@ -656,19 +656,17 @@ Controls.Mouse = class Mouse {
         return new Controls.Mouse.Snapshot(this);
     }
 
-    constructor(pos = new Pos2(), captured = false, actions = {}, yUp = false) {
-        this.#pos = pos = pos.copy;
-        this.#captured = captured;
+    constructor(actions = {}, yUp = false) {
         this.#yUp = yUp;
         let moved = new Vec2();
         let scrolled = new Vec2();
         actions.onMove = e => {
-            pos.set(e.clientX, e.clientY * (yUp ? -1 : 1));
+            this.#pos.set(e.clientX, e.clientY * (yUp ? -1 : 1));
             moved.add(e.movementX, e.movementY * (yUp ? -1 : 1));
         };
         actions.onScroll = e => scrolled.add(e.deltaX, e.deltaY);
         actions.apply = (captured = this.captured) => {
-            this.#pos = pos.copy;
+            this.#pos = new Vec2();
             this.#moved = moved;
             this.#scrolled = scrolled;
             moved = new Vec2();
@@ -683,14 +681,14 @@ Controls.Mouse = class Mouse {
             return this.#pos.copy;
         }
 
-        #move;
-        get move() {
-            return this.#move.copy;
+        #moved;
+        get moved() {
+            return this.#moved.copy;
         }
 
-        #wheel;
-        get wheel() {
-            return this.#wheel.copy;
+        #scrolled;
+        get scrolled() {
+            return this.#scrolled.copy;
         }
 
         #captured;
@@ -705,8 +703,8 @@ Controls.Mouse = class Mouse {
 
         constructor(mouse = new Controls.Mouse()) {
             this.#pos = mouse.pos.copy;
-            this.#move = mouse.move.copy;
-            this.#wheel = mouse.wheel.copy;
+            this.#moved = mouse.moved.copy;
+            this.#scrolled = mouse.scrolled.copy;
             this.#captured = mouse.captured;
             this.#yUp = mouse.yUp;
         }

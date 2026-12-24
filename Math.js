@@ -716,14 +716,14 @@ globalThis.Rot3 = class Rot3 {
         return this.mat3.mat4;
     }
 
-    get forward() {
-        return this.mat3.mult(new Vec3(0, 0, 1));
+    get right() {
+        return this.mat3.mult(new Vec3(1, 0, 0));
     }
     get up() {
         return this.mat3.mult(new Vec3(0, 1, 0));
     }
-    get right() {
-        return this.mat3.mult(new Vec3(1, 0, 0));
+    get forward() {
+        return this.mat3.mult(new Vec3(0, 0, -1));
     }
 
     set(...r) {
@@ -1063,7 +1063,7 @@ globalThis.Mat3 = class Mat3 {
     }
 
     mult(o) {
-        if (Mat3) {
+        if (o instanceof Mat3) {
             let result = new Mat3();
             for (let a of ["x", "y", "z"]) {
                 for (let b of ["x", "y", "z"]) {
@@ -1071,7 +1071,7 @@ globalThis.Mat3 = class Mat3 {
                 }
             }
             return result;
-        } else if (Vec3) {
+        } else if (o instanceof Vec3) {
             return new Vec3(
                 this.xx * o.x + this.xy * o.y + this.xz * o.z,
                 this.yx * o.x + this.yy * o.y + this.yz * o.z,
