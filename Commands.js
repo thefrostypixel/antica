@@ -48,10 +48,11 @@ globalThis.Commands = class Commands {
                     Output of plain subcommands ${Commands.style.blue("{")}${Commands.style.yellow("(command...)")}${Commands.style.blue("}")} is parsed and merge it into the group it's in.
                     Output of subcommands in quotes ${Commands.style.blue("\"{")}${Commands.style.yellow("(command...)")}${Commands.style.blue("}\"")} or in a named value ${Commands.style.yellow("(name)")}${Commands.style.blue("={")}${Commands.style.yellow("(command...)")}${Commands.style.blue("}")} is streamed as literal text.
 
-                    Multiple commands can be run sequentially, in parallel or as a fallback by writing operators between them. They are executed from left to right unless parentheses ${Commands.style.blue("()")} are used to control precedence. A line break without adjacent operators implies sequential execution.
-                    Sequential ${Commands.style.blue(">")} executes the second command once the first is completed.
-                    Parallel ${Commands.style.blue("|")} executes both commands at the same time, merges their outputs, completes once both are completed and fails if either failed.
-                    Fallback ${Commands.style.blue("?")} waits for the first command to complete. Sends the first commands output if it is completed or executes the second if it failed.
+                    Multiple commands can be combined using operators or line breaks. Parentheses ${Commands.style.blue("()")} come first, followed by fallback ${Commands.style.blue("?")}, then sequential ${Commands.style.blue(">")}, and finally parallel ${Commands.style.blue("|")} or line break.
+                    
+                    Fallback ${Commands.style.blue("?")} sends the first command's output once it is completed or discards its output and executes the second when it fails.
+                    Sequential ${Commands.style.blue(">")} executes the second command once the first is completed or fails if it fails.
+                    Parallel ${Commands.style.blue("|")} or line break executes the second command without waiting for the first to complete, merges their outputs, completes once both are completed and fails when either fails.
                     `.replace(/^\s*|\s*$/gi, "").replace(/^[\r\t\f\v ]*|[\r\t\f\v ]*$/gmi, ""));
                 } else if (topic == "commands") {
                     this.registered.forEach(command => stream.writeLine(`${Commands.style.blue(command.name)}${command.summary ? `: ${command.summary}` : ""}`));
@@ -278,7 +279,7 @@ globalThis.Commands = class Commands {
 
     exec = async (command, stream = this.stream) => {
         // {type: "chain", op: ">" | "|" | "?", first: #parse(), second: #parse()} | {type: "command", args: [parseValue()]}
-        // parseValue(): {type: "named", name: "…", value: parseValue()} | {type: "text", value: "…"} | {type: "quoted", parts: [{type: "literal", value: "…"} | {type: "group", args: [parseValue()]} | {type: "subcommand", chain: #parse()}
+        // parseValue(): {type: "named", name: "…", value: parseValue()} | {type: "text", value: "…"} | {type: "quoted", parts: [{type: "literal", value: "…"} | {type: "group", args: [parseValue()]} | {type: "subcommand", chain: #parse()}}
         let tokens = []; // {type: ">" | "|" | "?" | "=" | "(" | ")" | "[" | "]" | "{" | "}" | "\n" | ""} | {type: "text", value: "…"} | {type: "quotes", parts: [{type: "literal", value: "…"} | {type: "subcommand", raw: "…"}]}
         let i = 0;
         let blockComment = false;
@@ -427,19 +428,45 @@ globalThis.Commands = class Commands {
             }
             return args.length ? {type: "command", args} : undefined;
         };
+        let parseFallback = () => {
+            let first = parseItem();
+            if (first) {
+                while (tokens[i]?.type == "?") {
+                    let op = tokens[i++].type;
+                    while (tokens[i]?.type == "\n") {
+                        i++;
+                    }
+                    first = {type: "chain", op, first, second: parseItem()};
+                }
+            }
+            return first;
+        };
+        let parseSequential = () => {
+            let first = parseFallback();
+            if (first) {
+                while (tokens[i]?.type == ">") {
+                    let op = tokens[i++].type;
+                    while (tokens[i]?.type == "\n") {
+                        i++;
+                    }
+                    first = {type: "chain", op, first, second: parseFallback()};
+                }
+            }
+            return first;
+        };
         let parseChain = () => {
             while (tokens[i]?.type == "\n") {
                 i++;
             }
-            let first = parseItem();
+            let first = parseSequential();
             if (first) {
                 while (true) {
-                    if (tokens[i]?.type == ">" || tokens[i]?.type == "|" || tokens[i]?.type == "?") {
+                    if (tokens[i]?.type == "|") {
                         let op = tokens[i++].type;
                         while (tokens[i]?.type == "\n") {
                             i++;
                         }
-                        first = {type: "chain", op, first, second: parseItem()};
+                        first = {type: "chain", op, first, second: parseSequential()};
                     } else if (tokens[i]?.type == "\n") {
                         let j = i;
                         while (tokens[++j]?.type == "\n") {}
@@ -449,7 +476,7 @@ globalThis.Commands = class Commands {
                         while (tokens[i]?.type == "\n") {
                             i++;
                         }
-                        first = {type: "chain", op: ">", first, second: parseItem()};
+                        first = {type: "chain", op: "|", first, second: parseSequential()};
                     } else {
                         break;
                     }
