@@ -637,52 +637,27 @@ globalThis.Rot3 = class Rot3 {
         }
     }
 
-    get #calcYaw() {
-        if (Math.abs(2 * (this.w * this.x - this.y * this.z)) < 1 - 1e-4) {
-            return -Math.atan2(2 * (this.w * this.y + this.z * this.x), 1 - 2 * (this.x * this.x + this.y * this.y));
-        }
-        return Rot3.#wrap(-Math.atan2(-2 * (this.x * this.y - this.w * this.z), 1 - 2 * (this.y * this.y + this.z * this.z)) - this.#roll);
-    }
-    get yaw() {
-        return this.#calcYaw;
-    }
-    set yaw(yaw) {
-        if (isFinite(yaw)) {
-            this.#xyzw(+yaw, this.#calcPitch, this.#calcRoll);
-        }
-    }
-
-    get #calcPitch() {
-        if (Math.abs(2 * (this.w * this.x - this.y * this.z)) < 1 - 1e-4) {
-            return Math.asin(2 * (this.w * this.x - this.y * this.z));
-        }
-        return (this.w * this.x - this.y * this.z > 0 ? .5 : -.5) * Math.PI;
-    }
-    get pitch() {
-        return this.#calcPitch;
-    }
-    set pitch(pitch) {
-        if (isFinite(pitch)) {
-            this.#xyzw(this.#calcYaw, +pitch, this.#calcRoll);
-        }
-    }
-
     #roll = 0;
-    get #calcRoll() {
-        if (Math.abs(2 * (this.w * this.x - this.y * this.z)) < 1 - 1e-4) {
-            return -Math.atan2(2 * (this.w * this.z + this.x * this.y), 1 - 2 * (this.z * this.z + this.x * this.x));
-        }
-        return this.#roll;
-    }
-    get roll() {
-        return this.#roll;
-    }
-    set roll(roll) {
-        if (isFinite(roll)) {
-            this.#xyzw(this.#calcYaw, this.#calcPitch, this.#roll = Rot3.#wrap(+roll));
-        }
-    }
+    get #ypr() {
+        let sp = Math.max(-1, Math.min(1, 2 * (this.w * this.x - this.y * this.z)));
+        let isGimbal = 1 - Math.abs(sp) < 1e-7;
 
+        let pitch = Math.asin(sp);
+        let yaw = isGimbal
+            ? Rot3.#wrap(sp > 0 ? 2 * Math.atan2(this.z, this.w) + this.#roll : 2 * Math.atan2(-this.z, this.w) - this.#roll)
+            : -Math.atan2(2 * (this.w * this.y + this.z * this.x), 1 - 2 * (this.x * this.x + this.y * this.y));
+        let roll = isGimbal
+            ? this.#roll
+            : -Math.atan2(2 * (this.w * this.z + this.x * this.y), 1 - 2 * (this.z * this.z + this.x * this.x));
+
+        if (Math.abs(Rot3.#wrap(roll - this.#roll)) > Math.PI * .5) {
+            pitch = (pitch >= 0 ? Math.PI : -Math.PI) - pitch;
+            yaw = Rot3.#wrap(yaw - Math.PI);
+            roll = Rot3.#wrap(roll - Math.PI);
+        }
+
+        return {yaw, pitch, roll};
+    }
     #xyzw(yaw, pitch, roll) {
         let sy = Math.sin(.5 * yaw);
         let cy = Math.cos(.5 * yaw);
@@ -694,6 +669,36 @@ globalThis.Rot3 = class Rot3 {
         this.#y = sp * cy * sr - cp * sy * cr;
         this.#z = sp * sy * cr - cp * cy * sr;
         this.#w = cp * cy * cr + sp * sy * sr;
+    }
+
+    get yaw() {
+        return this.#ypr.yaw;
+    }
+    set yaw(yaw) {
+        if (isFinite(yaw)) {
+            let ypr = this.#ypr;
+            this.#xyzw(+yaw, ypr.pitch, ypr.roll);
+        }
+    }
+
+    get pitch() {
+        return this.#ypr.pitch;
+    }
+    set pitch(pitch) {
+        if (isFinite(pitch)) {
+            let ypr = this.#ypr;
+            this.#xyzw(ypr.yaw, +pitch, ypr.roll);
+        }
+    }
+
+    get roll() {
+        return this.#ypr.roll;
+    }
+    set roll(roll) {
+        if (isFinite(roll)) {
+            let ypr = this.#ypr;
+            this.#xyzw(ypr.yaw, ypr.pitch, this.#roll = Rot3.#wrap(+roll));
+        }
     }
 
     get copy() {
@@ -734,9 +739,7 @@ globalThis.Rot3 = class Rot3 {
             this.y = r[0]?.y ?? r[1];
             this.z = r[0]?.z ?? r[2];
             this.w = r[0]?.w ?? r[3];
-            if (Math.abs(2 * (this.w * this.x - this.y * this.z)) > 1 - 1e-4) {
-                this.#roll = isFinite(r[0]?.roll ?? r[4] ?? roll) ? Rot3.#wrap(r[0]?.roll ?? r[4] ?? roll) : 0;
-            }
+            this.#roll = isFinite(r[0]?.roll ?? r[4] ?? roll) ? Rot3.#wrap(r[0]?.roll ?? r[4] ?? roll) : this.#ypr.roll;
         } else if (typeof r[0] == "object" && ("yaw" in r[0] || "pitch" in r[0] || "roll" in r[0]) || r.length < 4) {
             this.#xyzw(isFinite(r[0]?.yaw ?? r[0]) ? r[0]?.yaw ?? r[0] : 0, isFinite(r[0]?.pitch ?? r[1]) ? r[0]?.pitch ?? r[1] : 0, this.#roll = isFinite(r[0]?.roll ?? r[2]) ? Rot3.#wrap(r[0]?.roll ?? r[2]) : 0);
         }
